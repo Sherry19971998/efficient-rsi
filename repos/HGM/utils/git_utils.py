@@ -154,7 +154,9 @@ def remove_patch_by_files(patch_str, keyword="polyglot"):
     Returns:
         str: A string containing the patch with diff blocks for matching files removed.
     """
-    lines = patch_str.splitlines()
+    # efficient-RSI fix: cut at "\n" only. splitlines() also cuts at \r, form feed, U+2028 ..., which
+    # can occur inside a line of a diff.
+    lines = patch_str.split("\n")
     filtered_lines = []
     include_block = True
 
@@ -165,7 +167,10 @@ def remove_patch_by_files(patch_str, keyword="polyglot"):
         if include_block:
             filtered_lines.append(line)
 
-    return "\n".join(filtered_lines)
+    # efficient-RSI fix: keep the final newline. Without it `patch -p1` rejects a diff that ends with
+    # a new file ("malformed patch"), and every task of that agent fails.
+    out = "\n".join(filtered_lines)
+    return out + "\n" if out and not out.endswith("\n") else out
 
 
 if __name__ == "__main__":

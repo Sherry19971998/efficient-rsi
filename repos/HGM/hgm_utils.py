@@ -458,7 +458,7 @@ def sample_child(parent_commit, image_name, force_rebuild=False, max_try=1):
         }
         if not os.path.exists(model_patch_file):
             raise Exception("Model patch file is empty or does not exist")
-        with open(model_patch_file, "r") as f:
+        with open(model_patch_file, "r", newline="") as f:
             patch_content = f.read()
             if not patch_content.strip():
                 raise Exception("Model patch file is empty")
@@ -468,7 +468,7 @@ def sample_child(parent_commit, image_name, force_rebuild=False, max_try=1):
             # (see harness() in polyglot/harness.py); evaluations now only read it.
             filtered = remove_patch_by_files(patch_content)
             if filtered != patch_content:
-                with open(model_patch_file, "w") as f:
+                with open(model_patch_file, "w", newline="") as f:
                     f.write(filtered)
 
     except Exception as e:

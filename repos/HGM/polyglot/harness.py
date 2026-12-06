@@ -684,10 +684,10 @@ def harness(
     with tempfile.TemporaryDirectory(prefix="hgm_patches_") as tmp:
         private_paths = []
         for i, model_patch_path in enumerate(model_patch_paths):
-            with open(model_patch_path, "r") as f:
+            with open(model_patch_path, "r", newline="") as f:
                 patch_content = remove_patch_by_files(f.read())
             private_path = os.path.join(tmp, f"{i:03d}_model_patch.diff")
-            with open(private_path, "w") as f:
+            with open(private_path, "w", newline="") as f:
                 f.write(patch_content)
             private_paths.append(private_path)
         return _harness(model_patch_paths=private_paths, **kwargs)

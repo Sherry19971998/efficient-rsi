@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import re
 import shutil
+import threading
 import traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -24,6 +25,10 @@ from polyglot.test_spec import (TestSpec, get_test_specs_from_dataset,
                                 make_test_spec)
 
 ansi_escape = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")
+
+# efficient-RSI fix: one lock per instance image, see build_container()
+_BUILD_LOCKS = {}
+_BUILD_LOCKS_GUARD = threading.Lock()
 
 
 class BuildImageError(Exception):
@@ -103,6 +108,10 @@ def build_image(
             local_folder = Path(repo)  # your source folder
             if local_folder.is_dir():
                 target_folder = build_dir / repo
+                # efficient-RSI fix: remove a copy left by an earlier build. It holds git's read-only
+                # object files, and copying over them fails with "Permission denied".
+                if build_dir.resolve() in target_folder.resolve().parents:
+                    shutil.rmtree(target_folder, ignore_errors=True)
                 shutil.copytree(local_folder, target_folder, dirs_exist_ok=True)
                 logger.info(f"Copied folder {local_folder} to {target_folder}")
 
@@ -518,7 +527,15 @@ def build_container(
     # Build corresponding instance image
     if force_rebuild:
         remove_image(client, test_spec.instance_image_key, "quiet")
-    build_instance_image(test_spec, client, logger, nocache)
+    # efficient-RSI fix: one build of an instance image at a time. HGM runs several evaluations at
+    # once (threads), and two of them can be the same task. When its image did not exist yet, both
+    # copied the task repo into the same build folder, and the later one failed on the read-only
+    # files of the earlier copy (or changed the folder while docker was reading it), so the task
+    # was scored as failed.
+    with _BUILD_LOCKS_GUARD:
+        build_lock = _BUILD_LOCKS.setdefault(test_spec.instance_image_key, threading.Lock())
+    with build_lock:
+        build_instance_image(test_spec, client, logger, nocache)
 
     container = None
     try:
